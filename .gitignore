@@ -1,0 +1,19 @@
+# Python
+__pycache__/
+*.pyc
+
+# Virtual env
+venv/
+.venv/
+
+# Model artifacts
+models/
+
+# Generated data
+data/
+
+# VSCode
+.vscode/
+
+# OS
+.DS_Store
