@@ -3,26 +3,24 @@ import statistics
 import torch 
 from torch.utils.data import DataLoader
 from torchvision import datasets,transforms 
-from model import SimpleCNN
+from model import SimpleCNN, ImprovedCNN
 from utils import  get_process_id, get_memory_usage_mb, get_cpu_percent
 
 transform = transforms.Compose([
     transforms.Grayscale(num_output_channels=1),
-    transforms.Resize((128,128)),
     transforms.ToTensor(),
 ])
 
-dataset = datasets.ImageFolder("src/data/raw", transform=transform)
-
-model = SimpleCNN()
-model.load_state_dict(torch.load("models/simple_cnn.pth"))
+dataset = datasets.ImageFolder(
+    "src/data/real/raw/NEU-DET/validation/images",
+    transform=transform
+)
 
 print(f"Process ID: {get_process_id()}")
 print(f"PyTorch num threads: {torch.get_num_threads()}")
 
-model.eval()
-
-def run_once(batch_size: int) -> tuple[float, float, float, float]:
+def run_once( model, batch_size: int) -> tuple[float, float, float, float]:    
+    
     dataloader = DataLoader(dataset, batch_size=batch_size, shuffle=False)
     
     total_images = 0
@@ -50,14 +48,14 @@ def run_once(batch_size: int) -> tuple[float, float, float, float]:
     return latency_per_image_ms, throughput, memory_mb, cpu_percent
     
 
-def benchmark(batch_size:int, repeats: int =5) -> None:
+def benchmark(model_name, model, batch_size:int, repeats: int =5) -> None:
     latencies = []
     throughputs = []
     memories = []
     cpus = []
     
     for _ in range(repeats):
-        latency_per_image_ms, throughput, memory_mb, cpu_percent = run_once(batch_size)
+        latency_per_image_ms, throughput, memory_mb, cpu_percent = run_once(model, batch_size)
 
         latencies.append(latency_per_image_ms)
         throughputs.append(throughput)
@@ -65,6 +63,7 @@ def benchmark(batch_size:int, repeats: int =5) -> None:
         cpus.append(cpu_percent)
 
     print(
+        f"Model name: {model_name} | "
         f"Batch size: {batch_size} | "
         f"Latency/image: {statistics.mean(latencies):.2f} ms "
         f"(std: {statistics.stdev(latencies):.2f}) | "
@@ -75,8 +74,27 @@ def benchmark(batch_size:int, repeats: int =5) -> None:
     
     
     
-
-
 if __name__ == "__main__":
-    for batch_size in [1, 8, 16, 32]:
-        benchmark(batch_size, repeats =5)        
+    
+    models_to_benchmark = [
+    {
+        "name": "SimpleCNN",
+        "model": SimpleCNN(),
+        "weights": "models/simple_cnn.pth",
+    },
+    {
+        "name": "ImprovedCNN",
+        "model": ImprovedCNN(),
+        "weights": "models/improved_cnn_neu.pth",
+    },
+    ]
+    
+    for model_info in models_to_benchmark:
+        
+        model_name = model_info["name"]
+        model = model_info["model"]
+        model.load_state_dict(torch.load(model_info["weights"]))
+        model.eval()
+        
+        for batch_size in [1, 8, 16, 32]:
+            benchmark(model_name, model, batch_size, repeats =5)        
